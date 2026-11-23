@@ -1,44 +1,44 @@
-CREATE SEQUENCE IF NOT EXISTS seq_incident_id START 1;
+PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS assets (
     asset_id INTEGER PRIMARY KEY,
-    hostname VARCHAR(100) NOT NULL,
+    hostname TEXT NOT NULL,
     asset_tier INTEGER CHECK (asset_tier BETWEEN 1 AND 3), -- 1: Crown Jewels, 2: Internal, 3: Edge
-    os_family VARCHAR(50),
-    replacement_value DOUBLE,
-    daily_downtime_cost DOUBLE
+    os_family TEXT,
+    replacement_value REAL,
+    daily_downtime_cost REAL
 );
 
 CREATE TABLE IF NOT EXISTS network_edges (
     source_asset_id INTEGER REFERENCES assets(asset_id),
     target_asset_id INTEGER REFERENCES assets(asset_id),
-    trust_weight DOUBLE CHECK (trust_weight BETWEEN 0.0 AND 1.0),
+    trust_weight REAL CHECK (trust_weight BETWEEN 0.0 AND 1.0),
     PRIMARY KEY (source_asset_id, target_asset_id)
 );
 
 CREATE TABLE IF NOT EXISTS vulnerabilities (
-    cve_id VARCHAR(20) PRIMARY KEY,
-    cvss_base_score DOUBLE,
-    epss_score DOUBLE,
-    published_at TIMESTAMP NOT NULL,
-    is_kev BOOLEAN DEFAULT FALSE
+    cve_id TEXT PRIMARY KEY,
+    cvss_base_score REAL,
+    epss_score REAL,
+    published_at TEXT NOT NULL,
+    is_kev INTEGER DEFAULT 0 CHECK (is_kev IN (0, 1))
 );
 
 CREATE TABLE IF NOT EXISTS asset_vulnerabilities (
     asset_id INTEGER REFERENCES assets(asset_id),
-    cve_id VARCHAR(20) REFERENCES vulnerabilities(cve_id),
-    detected_at TIMESTAMP NOT NULL,
-    patched_at TIMESTAMP,
+    cve_id TEXT REFERENCES vulnerabilities(cve_id),
+    detected_at TEXT NOT NULL,
+    patched_at TEXT,
     PRIMARY KEY (asset_id, cve_id)
 );
 
 CREATE TABLE IF NOT EXISTS incidents (
-    incident_id INTEGER PRIMARY KEY DEFAULT nextval('seq_incident_id'),
-    occurred_at TIMESTAMP NOT NULL,
-    attack_vector VARCHAR(50),
+    incident_id INTEGER PRIMARY KEY,
+    occurred_at TEXT NOT NULL,
+    attack_vector TEXT,
     primary_asset_id INTEGER REFERENCES assets(asset_id),
-    records_compromised BIGINT,
-    direct_loss_usd DOUBLE,
-    business_interruption_usd DOUBLE,
-    regulatory_fine_usd DOUBLE
+    records_compromised INTEGER,
+    direct_loss_usd REAL,
+    business_interruption_usd REAL,
+    regulatory_fine_usd REAL
 );
