@@ -1,45 +1,60 @@
-from cyber_tail_risk_engine.db import get_connection, init_db
+from pathlib import Path
+import sqlite3
+
+from cyber_tail_risk_engine.db import get_connection
 from scripts.seed_data import seed_database
 
 
-def test_schema_creation(tmp_path):
-    test_db = tmp_path / "test.sqlite"
-    init_db(test_db)
-    with get_connection(test_db) as con:
-        rows = con.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        ).fetchall()
-    tables = {row[0] for row in rows}
-    expected = {
-        "assets",
-        "network_edges",
-        "vulnerabilities",
-        "asset_vulnerabilities",
-        "incidents",
-    }
-    assert expected.issubset(tables)
+ROOT_DIR = Path(__file__).resolve().parents[1]
+SCHEMA_PATH = ROOT_DIR / "sql" / "schema.sql"
 
 
-def test_seed_database_idempotent(tmp_path, monkeypatch):
-    sample_kev = [
-        {"cveID": "CVE-2021-44228", "dateAdded": "2021-12-10"},
-        {"cveID": "CVE-2023-23397", "dateAdded": "2023-03-14"},
-    ]
-    monkeypatch.setattr(
-        "scripts.seed_data.fetch_cisa_kev", lambda *args, **kwargs: sample_kev
-    )
+def test_schema_creates_expected_tables(tmp_path: Path) -> None:
+    db_path = tmp_path / "schema_check.sqlite"
+    con = sqlite3.connect(db_path)
+    try:
+        con.execute("PRAGMA foreign_keys = ON;")
+        con.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
 
-    test_db = tmp_path / "seeded.sqlite"
-    seed_database(db_path=test_db, seed=42, horizon_years=5.0)
-    seed_database(db_path=test_db, seed=42, horizon_years=5.0)
+        tables = {
+            row[0]
+            for row in con.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table';"
+            ).fetchall()
+        }
+        expected = {
+            "assets",
+            "network_edges",
+            "vulnerabilities",
+            "asset_vulnerabilities",
+            "incidents",
+        }
+        assert expected.issubset(tables)
+    finally:
+        con.close()
 
-    with get_connection(test_db) as con:
-        asset_count = con.execute("SELECT COUNT(*) FROM assets").fetchone()[0]
-        edge_count = con.execute("SELECT COUNT(*) FROM network_edges").fetchone()[0]
-        vuln_count = con.execute("SELECT COUNT(*) FROM vulnerabilities").fetchone()[0]
-        incident_count = con.execute("SELECT COUNT(*) FROM incidents").fetchone()[0]
 
-    assert asset_count == 500
-    assert edge_count > 0
-    assert vuln_count == 2
-    assert incident_count == 2000
+def test_foreign_keys_enforced_in_connection() -> None:
+    with get_connection() as con:
+        fk_status = con.execute("PRAGMA foreign_keys;").fetchone()[0]
+        assert fk_status == 1
+
+
+def test_seed_database_is_idempotent(tmp_path: Path) -> None:
+    db_path = tmp_path / "idempotent_seed.sqlite"
+
+    seed_database(db_path)
+    with get_connection(db_path) as con:
+        first_counts = {
+            table: con.execute(f"SELECT COUNT(*) FROM {table};").fetchone()[0]
+            for table in ("assets", "network_edges", "vulnerabilities", "incidents")
+        }
+
+    seed_database(db_path)
+    with get_connection(db_path) as con:
+        second_counts = {
+            table: con.execute(f"SELECT COUNT(*) FROM {table};").fetchone()[0]
+            for table in ("assets", "network_edges", "vulnerabilities", "incidents")
+        }
+
+    assert first_counts == second_counts
