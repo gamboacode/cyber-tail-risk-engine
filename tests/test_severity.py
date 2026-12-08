@@ -78,3 +78,30 @@ def test_zero_event_paths_and_input_validation() -> None:
 
     with pytest.raises(ValueError):
         compute_var_es([1.0, 2.0, 3.0], confidence=1.2)
+
+
+from cyber_tail_risk_engine.severity import evaluate_gpd_thresholds
+
+
+def test_evaluate_gpd_thresholds_stability_and_mean_excess() -> None:
+    rng = np.random.default_rng(505)
+    alpha_true = 2.3
+    scale_true = 20_000.0
+    draws = sample_pareto(rng, n=15_000, alpha=alpha_true, scale=scale_true)
+
+    pts = evaluate_gpd_thresholds(draws, quantiles=(0.75, 0.85, 0.90, 0.95))
+    assert len(pts) == 4
+
+    thresholds = [p.threshold for p in pts]
+    mean_excesses = [p.empirical_mean_excess for p in pts]
+    assert thresholds == sorted(thresholds)
+    assert all(p.n_exceedances > 0 for p in pts)
+    assert all(p.sigma > 0.0 for p in pts)
+    assert all(p.xi > 0.0 for p in pts)
+    # For heavy-tailed Pareto draws with xi > 0, empirical mean excess trends upward with u
+    assert mean_excesses[-1] > mean_excesses[0]
+
+
+def test_evaluate_gpd_thresholds_rejects_bad_quantiles() -> None:
+    with pytest.raises(ValueError):
+        evaluate_gpd_thresholds([10.0, 20.0, 30.0], quantiles=(1.1,))

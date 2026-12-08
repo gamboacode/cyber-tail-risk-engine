@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
+from typing import Any
 import numpy as np
 
 from cyber_tail_risk_engine.contagion import (
@@ -12,17 +13,26 @@ from cyber_tail_risk_engine.contagion import (
     compute_asset_risk_scores,
     run_stress_scenarios,
 )
+from cyber_tail_risk_engine.copula_sim import CopulaSimConfig, run_copula_simulation
 from cyber_tail_risk_engine.db import DEFAULT_DB_PATH, get_connection
-from cyber_tail_risk_engine.hawkes import HawkesFitResult, fit_hawkes_mle
+from cyber_tail_risk_engine.hawkes import (
+    HawkesFitResult,
+    diagnose_hawkes_fit,
+    fit_hawkes_mle,
+)
+from cyber_tail_risk_engine.optimizer import trace_efficient_frontier
 from cyber_tail_risk_engine.severity import (
     GpdFitResult,
     ParetoFitResult,
     compute_var_es,
+    evaluate_gpd_thresholds,
     fit_gpd_mle,
     fit_pareto_mle,
     sample_pareto,
     simulate_compound_losses,
 )
+
+DEFAULT_BUDGETS: list[float] = [0.0, 300_000.0, 600_000.0, 900_000.0, 1_250_000.0]
 
 
 @dataclass(frozen=True)
@@ -48,6 +58,23 @@ class PipelineSummary:
     baseline_es_99: float
     top_risk_assets: list[dict]
     stress_scenarios: list[dict]
+    hawkes_diagnostics: dict[str, Any] | None = None
+    gpd_threshold_sweep: list[dict[str, Any]] = field(default_factory=list)
+    copula_summary: dict[str, Any] | None = None
+    efficient_frontier: list[dict[str, Any]] = field(default_factory=list)
+
+
+def _json_safe(value: Any) -> Any:
+    """Recursively convert NumPy scalars/arrays into JSON-serializable Python types."""
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, (np.floating, np.integer)):
+        return value.item()
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    return value
 
 
 def _load_incident_series(db_path) -> tuple[np.ndarray, float, np.ndarray]:
@@ -87,20 +114,29 @@ def run_risk_pipeline(
     db_path=DEFAULT_DB_PATH,
     n_paths: int = 2000,
     seed: int = 42,
+    budgets: list[float] | tuple[float, ...] | None = None,
+    copula_df: float = 3.5,
 ) -> PipelineSummary:
-    """Execute Hawkes fit, severity fit, topology scoring, baseline VaR/ES, and stress runs."""
+    """Execute Hawkes/EVT fits & diagnostics, topology scoring, copula sim, stress, and frontier."""
+    if n_paths < 1:
+        raise ValueError("n_paths must be at least 1")
+    if copula_df <= 2.0:
+        raise ValueError("copula_df must be strictly greater than 2.0")
+
     resolved_db = DEFAULT_DB_PATH if db_path is None else db_path
     t_years, horizon_years, losses = _load_incident_series(resolved_db)
 
     hawkes_res: HawkesFitResult = fit_hawkes_mle(t_years, horizon=horizon_years)
+    hawkes_diag = diagnose_hawkes_fit(t_years, hawkes_res)
+
     pareto_res: ParetoFitResult = fit_pareto_mle(losses)
     threshold = float(np.quantile(losses, 0.90))
     gpd_res: GpdFitResult = fit_gpd_mle(losses, threshold=threshold)
+    gpd_sweep = evaluate_gpd_thresholds(losses, quantiles=(0.75, 0.85, 0.90, 0.95))
 
     scores = compute_asset_risk_scores(db_path=resolved_db)
     top_scores = sorted(scores, key=lambda s: s.coupled_risk_score, reverse=True)[:10]
 
-    # Annualized rate from observed window for baseline compound loss simulation
     annual_rate = float(t_years.size / horizon_years)
     rng = np.random.default_rng(seed)
     counts = rng.poisson(lam=annual_rate, size=n_paths)
@@ -130,6 +166,44 @@ def run_risk_pipeline(
         seed=seed,
     )
 
+    corr = np.array(
+        [
+            [1.00, 0.70, 0.45],
+            [0.70, 1.00, 0.55],
+            [0.45, 0.55, 1.00],
+        ],
+        dtype=np.float64,
+    )
+    copula_cfg = CopulaSimConfig(
+        tier_annual_rates=(annual_rate * 0.10, annual_rate * 0.30, annual_rate * 0.60),
+        pareto_alpha=float(pareto_res.alpha),
+        pareto_scale=float(pareto_res.scale),
+        correlation_matrix=corr,
+        df=float(copula_df),
+        n_paths=n_paths,
+        seed=seed,
+    )
+    copula_res = run_copula_simulation(copula_cfg)
+    copula_dict = {
+        k: _json_safe(v)
+        for k, v in asdict(copula_res).items()
+        if not isinstance(v, np.ndarray)
+    }
+
+    budget_grid = list(budgets) if budgets is not None else list(DEFAULT_BUDGETS)
+    frontier_pairs = trace_efficient_frontier(budget_grid, copula_cfg)
+    frontier_rows: list[dict[str, Any]] = []
+    for alloc, sim in frontier_pairs:
+        row: dict[str, Any] = {
+            "budget": float(getattr(alloc, "budget", 0.0)),
+            "effort_perimeter": float(getattr(alloc, "effort_perimeter", 0.0)),
+            "effort_patching": float(getattr(alloc, "effort_patching", 0.0)),
+            "effort_segmentation": float(getattr(alloc, "effort_segmentation", 0.0)),
+            "es_99": float(getattr(sim, "es_99", 0.0)),
+            "var_999": float(getattr(sim, "var_999", 0.0)),
+        }
+        frontier_rows.append(row)
+
     return PipelineSummary(
         n_incidents=int(t_years.size),
         horizon_years=horizon_years,
@@ -150,6 +224,10 @@ def run_risk_pipeline(
         baseline_es_99=float(m99.es),
         top_risk_assets=[asdict(s) for s in top_scores],
         stress_scenarios=[asdict(r) for r in scenario_results],
+        hawkes_diagnostics=_json_safe(asdict(hawkes_diag)),
+        gpd_threshold_sweep=[_json_safe(asdict(p)) for p in gpd_sweep],
+        copula_summary=copula_dict,
+        efficient_frontier=frontier_rows,
     )
 
 
@@ -157,7 +235,7 @@ def export_summary_json(summary: PipelineSummary, output_path: str | Path) -> Pa
     """Write pipeline summary to a formatted JSON report."""
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(asdict(summary), indent=2), encoding="utf-8")
+    out.write_text(json.dumps(_json_safe(asdict(summary)), indent=2), encoding="utf-8")
     return out
 
 
@@ -167,19 +245,44 @@ def main() -> None:
     parser.add_argument("--n-paths", type=int, default=2000, help="Monte Carlo horizon paths")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
     parser.add_argument(
+        "--copula-df",
+        type=float,
+        default=3.5,
+        help="Student-t copula degrees of freedom (> 2.0)",
+    )
+    parser.add_argument(
+        "--budgets",
+        type=float,
+        nargs="+",
+        default=DEFAULT_BUDGETS,
+        help="Candidate security budget levels for efficient frontier",
+    )
+    parser.add_argument(
         "--out-json",
         default="reports/risk_summary.json",
         help="Destination path for JSON summary export",
     )
     args = parser.parse_args()
 
-    summary = run_risk_pipeline(db_path=args.db_path, n_paths=args.n_paths, seed=args.seed)
+    summary = run_risk_pipeline(
+        db_path=args.db_path,
+        n_paths=args.n_paths,
+        seed=args.seed,
+        budgets=args.budgets,
+        copula_df=args.copula_df,
+    )
     out_file = export_summary_json(summary, args.out_json)
     print(f"Exported risk summary to {out_file}")
     print(
         f"Baseline Annual Loss -> Mean: ${summary.baseline_mean_loss:,.0f} | "
         f"VaR99: ${summary.baseline_var_99:,.0f} | ES99: ${summary.baseline_es_99:,.0f}"
     )
+    if summary.efficient_frontier:
+        best = summary.efficient_frontier[-1]
+        print(
+            f"Top Frontier Budget (${best['budget']:,.0f}) -> "
+            f"ES99: ${best['es_99']:,.0f} | VaR99.9: ${best['var_999']:,.0f}"
+        )
 
 
 if __name__ == "__main__":

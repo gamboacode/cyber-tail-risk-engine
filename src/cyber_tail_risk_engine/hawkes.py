@@ -196,3 +196,96 @@ def rescaled_intervals(
 
     tau = np.diff(compensator, prepend=0.0)
     return np.maximum(tau, 0.0)
+
+from scipy.stats import kstest
+
+
+@dataclass(frozen=True)
+class HawkesDiagnostics:
+    """Goodness-of-fit and model-comparison diagnostics for a fitted Hawkes process."""
+
+    mu: float
+    alpha: float
+    beta: float
+    horizon: float
+    n_events: int
+    branching_ratio: float
+    log_likelihood: float
+    poisson_log_likelihood: float
+    hawkes_aic: float
+    poisson_aic: float
+    delta_aic: float
+    rescaled_mean: float
+    rescaled_std: float
+    rescaled_median: float
+    ks_statistic: float
+    ks_pvalue: float
+    mean_event_intensity: float
+    max_event_intensity: float
+
+
+def event_intensities(
+    event_times: Sequence[float] | np.ndarray,
+    mu: float,
+    alpha: float,
+    beta: float,
+    horizon: float | None = None,
+) -> np.ndarray:
+    """Compute conditional intensity lambda(t_i^-) just prior to each event timestamp."""
+    if mu <= 0.0 or alpha < 0.0 or beta <= 0.0:
+        raise ValueError("Require mu > 0, alpha >= 0, and beta > 0.")
+
+    times, _ = _prepare_events(event_times, horizon=horizon)
+    n = times.size
+
+    r_prior = np.empty(n, dtype=np.float64)
+    r_prior[0] = 0.0
+    if n > 1:
+        deltas = np.diff(times)
+        exp_factors = np.exp(-beta * deltas)
+        prev_r = 0.0
+        for i in range(1, n):
+            prev_r = exp_factors[i - 1] * (1.0 + prev_r)
+            r_prior[i] = prev_r
+
+    return mu + alpha * r_prior
+
+
+def diagnose_hawkes_fit(
+    event_times: Sequence[float] | np.ndarray,
+    fit: HawkesFitResult,
+) -> HawkesDiagnostics:
+    """Compute time-rescaling, KS, intensity, and Poisson-AIC diagnostics for a Hawkes fit."""
+    times, end_time = _prepare_events(event_times, horizon=fit.horizon)
+    n = times.size
+
+    tau = rescaled_intervals(times, mu=fit.mu, alpha=fit.alpha, beta=fit.beta)
+    ks_stat, ks_p = kstest(tau, "expon")
+
+    pois_rate = n / end_time
+    pois_ll = float(n * np.log(pois_rate) - pois_rate * end_time)
+    hawkes_aic = float(2.0 * 3.0 - 2.0 * fit.log_likelihood)
+    pois_aic = float(2.0 * 1.0 - 2.0 * pois_ll)
+
+    lam_events = event_intensities(times, mu=fit.mu, alpha=fit.alpha, beta=fit.beta, horizon=end_time)
+
+    return HawkesDiagnostics(
+        mu=float(fit.mu),
+        alpha=float(fit.alpha),
+        beta=float(fit.beta),
+        horizon=float(end_time),
+        n_events=int(n),
+        branching_ratio=float(fit.branching_ratio),
+        log_likelihood=float(fit.log_likelihood),
+        poisson_log_likelihood=pois_ll,
+        hawkes_aic=hawkes_aic,
+        poisson_aic=pois_aic,
+        delta_aic=float(hawkes_aic - pois_aic),
+        rescaled_mean=float(np.mean(tau)),
+        rescaled_std=float(np.std(tau, ddof=1)) if tau.size > 1 else 0.0,
+        rescaled_median=float(np.median(tau)),
+        ks_statistic=float(ks_stat),
+        ks_pvalue=float(ks_p),
+        mean_event_intensity=float(np.mean(lam_events)),
+        max_event_intensity=float(np.max(lam_events)),
+    )

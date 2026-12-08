@@ -231,3 +231,38 @@ def test_hawkes_beats_poisson_baseline_on_clustered_stream() -> None:
         beta=res.beta,
     )
     assert hawkes_ll > pois_ll
+
+from cyber_tail_risk_engine.hawkes import diagnose_hawkes_fit, event_intensities
+
+
+def test_event_intensities_and_diagnose_hawkes_fit() -> None:
+    rng = np.random.default_rng(2026)
+    mu_true, alpha_true, beta_true = 0.6, 0.85, 1.4
+    horizon = 1200.0
+    events = _simulate_single_hawkes_exp(
+        mu=mu_true, alpha=alpha_true, beta=beta_true, horizon=horizon, rng=rng
+    )
+    assert events.size > 200
+
+    intensities = event_intensities(
+        events, mu=mu_true, alpha=alpha_true, beta=beta_true, horizon=horizon
+    )
+    assert intensities.shape == events.shape
+    assert np.all(intensities >= mu_true)
+    assert float(np.max(intensities)) > float(np.mean(intensities))
+
+    fit = fit_hawkes_mle(events, horizon=horizon)
+    diag = diagnose_hawkes_fit(events, fit)
+
+    assert diag.n_events == events.size
+    assert 0.0 <= diag.branching_ratio < 1.0
+    assert diag.rescaled_mean == pytest.approx(1.0, rel=0.15)
+    assert diag.rescaled_std == pytest.approx(1.0, rel=0.20)
+    assert diag.ks_pvalue > 0.01
+    # Clustered stream should beat a homogeneous Poisson baseline on AIC
+    assert diag.delta_aic < 0.0
+
+
+def test_diagnose_hawkes_fit_rejects_invalid_params() -> None:
+    with pytest.raises(ValueError):
+        event_intensities([0.5, 1.0], mu=0.0, alpha=0.5, beta=1.0, horizon=2.0)

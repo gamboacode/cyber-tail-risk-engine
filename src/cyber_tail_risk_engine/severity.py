@@ -196,3 +196,62 @@ def compute_var_es(
     tail_losses = arr[arr >= var]
     es = float(np.mean(tail_losses)) if tail_losses.size > 0 else var
     return TailRiskMetrics(confidence=float(confidence), var=var, es=es)
+
+@dataclass(frozen=True)
+class GpdThresholdPoint:
+    """EVT diagnostic summary at a candidate high quantile threshold u."""
+
+    quantile: float
+    threshold: float
+    n_exceedances: int
+    empirical_mean_excess: float
+    sigma: float
+    xi: float
+    model_mean_excess: float | None
+    log_likelihood: float
+    success: bool
+
+
+def evaluate_gpd_thresholds(
+    losses: np.ndarray | list[float],
+    quantiles: tuple[float, ...] = (0.75, 0.85, 0.90, 0.95),
+) -> list[GpdThresholdPoint]:
+    """Fit GPD across candidate loss quantiles to inspect threshold stability and mean excess."""
+    arr = np.asarray(losses, dtype=np.float64)
+    if arr.ndim != 1 or arr.size == 0:
+        raise ValueError("losses must be a non-empty 1-D array")
+    if not quantiles or any(not (0.0 < q < 1.0) for q in quantiles):
+        raise ValueError("all quantiles must lie strictly between 0 and 1")
+
+    results: list[GpdThresholdPoint] = []
+    for q in quantiles:
+        u = float(np.quantile(arr, q, method="linear"))
+        exc = arr[arr > u] - u
+        if exc.size < 5:
+            continue
+
+        fit = fit_gpd_mle(arr, threshold=u)
+        emp_me = float(np.mean(exc))
+        model_me = (
+            float(fit.sigma / (1.0 - fit.xi))
+            if (fit.xi < 0.99 and fit.sigma > 0.0)
+            else None
+        )
+        results.append(
+            GpdThresholdPoint(
+                quantile=float(q),
+                threshold=u,
+                n_exceedances=int(exc.size),
+                empirical_mean_excess=emp_me,
+                sigma=float(fit.sigma),
+                xi=float(fit.xi),
+                model_mean_excess=model_me,
+                log_likelihood=float(fit.log_likelihood),
+                success=bool(fit.success),
+            )
+        )
+
+    if not results:
+        raise ValueError("insufficient exceedances across requested quantiles for GPD diagnostics")
+
+    return results

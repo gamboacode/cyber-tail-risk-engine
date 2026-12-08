@@ -1,71 +1,98 @@
-# Cyber Tail Risk Engine
+# Cyber Tail-Risk Engine
 
-A quantitative cyber risk modeling engine in Python that combines **self-exciting arrival processes (Hawkes MLE)**, **extreme value tail modeling (Pareto & Generalized Pareto Distribution)**, **network contagion & stress testing**, and **SQLite feature engineering** to quantify annual cyber loss distributions, Value at Risk (VaR), and Expected Shortfall (ES).
+A quantitative modeling engine that estimates the financial risk of rare, severe cyber incidents and determines how to allocate a security budget to reduce those worst-case losses.
 
-## Architecture & Modules
+---
+
+## 1. What Problem Does This Solve?
+
+Most cyber risk reports focus on **average** incident costs. In reality, cyber losses are driven by rare, extreme events—such as ransomware outbreaks or cascading breaches—that happen in clusters and spread across connected systems.
+
+This project answers three practical questions:
+1. **How often do attacks arrive, and do they cluster?** (Arrival modeling)
+2. **How bad can a single worst-case year get?** (Tail loss modeling)
+3. **Where should we spend a fixed security budget to cut worst-case risk the most?** (Budget optimization)
+
+---
+
+## 2. How the Model Works
+
+Instead of assuming attacks happen independently at a steady pace with bell-curve costs, the engine combines five building blocks:
+
+### A. Asset & Network Data Layer (`sql/`, `db.py`)
+- Stores 500 enterprise assets across three criticality tiers (**Tier 1**: Crown-jewel databases/core systems, **Tier 2**: Internal applications, **Tier 3**: Edge/perimeter services), along with known vulnerabilities, network connections, and historical incident losses in **SQLite**.
+- Uses SQL queries (including a cycle-safe recursive graph traversal) to measure how many downstream systems an attacker can reach within 3 network hops ("blast radius") and how fast vulnerabilities get patched.
+
+### B. Incident Clustering (`hawkes.py`)
+- **Standard assumption:** Attacks arrive randomly at a constant rate (a Poisson process).
+- **Our approach:** Uses a **Hawkes self-exciting process**. When an incident happens, the short-term probability of follow-on attacks spikes and then decays exponentially as teams contain and patch the issue.
+- **Key parameters:**
+  - $\mu$: Baseline background arrival rate (events/year).
+  - $\alpha$: How much each incident raises the risk of immediate follow-on attacks.
+  - $\beta$: How fast that elevated risk decays back toward normal.
+  - $\alpha / \beta$: Branching ratio. This parameter must stay below `1.0` so attack cascades eventually die out rather than exploding infinitely.
+
+### C. Extreme Loss Severity (`severity.py`)
+- Uses **Extreme Value Theory (EVT)**—fitting **Pareto** and **Generalized Pareto (GPD)** distributions to historical losses—to model heavy tails where a small percentage of incidents accounts for most financial damage.
+- Summarizes risk using two standard industry metrics:
+  - **$\text{VaR}_{99\%}$ (Value at Risk):** The annual loss threshold you will stay under 99% of the time (1-in-100-year threshold).
+  - **$\text{ES}_{99\%}$ (Expected Shortfall):** The *average* annual loss in that worst 1% of years, capturing how severe losses become once the 99% threshold is breached.
+
+### D. Cross-Tier Contagion and Tail Dependence (`contagion.py`, `copula_sim.py`)
+- Ranks assets by combining their financial value, unpatched vulnerabilities, and 3-hop network blast radius.
+- Simulates 25,000+ multi-tier years using a **Student-$t$ copula**. Unlike a Gaussian (normal) copula—which underestimates the chance of multiple systems failing together—a Student-$t$ copula captures **tail dependence**, meaning extreme shocks across Tier 1, Tier 2, and Tier 3 systems are much more likely to happen in the same bad year.
+
+### E. Security Budget Optimization (`optimizer.py`)
+- Uses convex optimization (`cvxpy`) to split a fixed security budget across three normalized control levers (each scaled from `0.0` = no effort to `1.0` = maximum modeled effort):
+  1. **Perimeter Defense ($x_\mu$):** Hardens external entry points (e.g., MFA, WAF, email filtering) to lower the baseline attack rate $\mu$.
+  2. **Patching Speed ($x_\beta$):** Accelerates vulnerability remediation and containment so attack clusters decay faster (higher $\beta$).
+  3. **Network Segmentation ($s$):** Restricts lateral movement between tiers (e.g., VLAN/firewall isolation), lowering cross-tier correlation so a breach in one zone does not cascade into others.
+
+---
+
+## 3. Data Sources & Model Validation
+
+- **Why Synthetic Data Is Used:** Enterprise breach histories are typically confidential and contain very few extreme tail observations. A seeded synthetic generator (`scripts/seed_data.py`) builds a reproducible 500-asset topology, vulnerability table, network graph, and incident stream in SQLite so the full pipeline can be tested and stress-tested deterministically.
+- **How We Guard Against "Fake" Results:** Rather than tuning parameters by hand for a single chart, the project checks estimators against known synthetic ground truth, runs Kolmogorov–Smirnov and AIC diagnostics on arrival clustering, checks GPD threshold stability on heavy tails, tests stress regimes (`baseline`, `elevated_arrivals`, `severe_tail`, `compound_storm`), and enforces invariants with `pytest`.
+- **Using Real Data:** The SQLite schema (`sql/schema.sql`) and feature queries (`sql/feature_extraction.sql`) separate data ingestion from modeling. Swapping in real incident timestamps, loss amounts, asset tiers, or network edges only requires populating those same tables.
+
+---
+
+## 4. Key Results & Visual Outputs
+
+Running the end-to-end pipeline (`pipeline.py`) and report generator (`scripts/plot_risk_report.py`) produces three core views:
+
+### 1. Attack Clustering Over Time
+![Hawkes Conditional Intensity](reports/figures/hawkes_intensity.png)
+- **What it shows:** The estimated attack rate $\lambda(t)$ over a 1-year window alongside observed incident timestamps (red ticks). Clusters of arrivals push intensity well above the baseline rate $\mu$, while quieter periods allow it to decay.
+
+### 2. Annual Loss Exceedance Curve
+![Annual Cyber Loss Exceedance Curve](reports/figures/loss_exceedance_curve.png)
+- **What it shows:** On a log-log scale, the probability $P(L > x)$ that total annual loss $L$ exceeds any dollar threshold $x$.
+- **Headline baseline numbers:** Mean annual loss of **\$16.76M**, **$\text{VaR}_{99\%}$ of \$19.62M**, and **$\text{ES}_{99\%}$ of \$20.69M**. The jagged right tail reflects rare, extreme simulation years.
+
+### 3. Security Budget Efficient Frontier
+![Security Budget Frontier](reports/figures/security_budget_frontier.png)
+- **What it shows:** How increasing the security budget reduces tail risk (left) and how the optimizer balances effort across perimeter defense, patching, and segmentation with diminishing marginal returns (right).
+- **Headline impact:** Allocating **\$1.25M** across the three controls cuts **$\text{ES}_{99\%}$ from \$20.69M down to \$8.07M** (and brings $\text{VaR}_{99.9\%}$ to **\$9.54M**).
+
+---
+
+## 5. Repository Structure
 
 ```text
-cyber-tail-risk-engine/
-├── data/
-│   └── cyber_risk.sqlite                  # Relational store (PRAGMA foreign_keys = ON)
-├── scripts/
-│   └── seed_data.py                       # Idempotent seeding (CISA KEV + synthetic incidents/graph)
 ├── sql/
-│   └── feature_extraction.sql             # Inter-arrival deltas, tier metrics, 3-hop blast radius
+│   ├── schema.sql                # Relational schema (assets, vulnerabilities, edges, incidents)
+│   └── feature_extraction.sql    # Inter-arrival times, MTTR by tier, 3-hop blast radius CTE
 ├── src/cyber_tail_risk_engine/
-│   ├── db.py                              # Schema initialization & SQLite helpers
-│   ├── hawkes.py                          # O(N) exponential Hawkes log-likelihood, MLE & rescaling
-│   ├── severity.py                        # Pareto/GPD fitting, compound simulation, VaR & ES
-│   ├── contagion.py                       # Intrinsic/coupled asset risk, blast radius & stress scenarios
-│   └── pipeline.py                        # End-to-end orchestration, JSON export & CLI entry point
-└── tests/
-    ├── test_db.py
-    ├── test_hawkes.py
-    ├── test_severity.py
-    ├── test_contagion.py
-    └── test_pipeline.py
-```
-
-## Mathematical & Modeling Overview
-
-### 1. Exponential Hawkes Arrival Process (`hawkes.py`)
-Models clustered incident arrivals with baseline rate $\mu > 0$, excitation $\alpha \ge 0$, and decay $\beta > 0$ under stationarity $\eta = \alpha / \beta < 1$.
-
-* **Recursive excitation filter ($O(N)$):**
-  $$R_i = e^{-\beta \Delta t_i}(1 + R_{i-1}), \quad \Delta t_i = t_i - t_{i-1}$$
-* **Log-likelihood & compensator:** Evaluates exact log-likelihood over observation horizon $T$ in linear time and computes time-rescaled intervals $\tau_i = \Lambda(t_i) - \Lambda(t_{i-1})$ for goodness-of-fit diagnostics.
-* **Parameter estimation:** Fits $(\mu, \alpha, \beta)$ via `scipy.optimize.minimize` with stationarity and positivity constraints.
-
-### 2. Tail Severity & Risk Metrics (`severity.py`)
-Models total incident financial loss (`direct_loss_usd + business_interruption_usd + regulatory_fine_usd`).
-
-* **Pareto & Threshold GPD MLE:** Fits Pareto tail parameters and Generalized Pareto Distribution (GPD) exceedances above a high quantile/value threshold using profile-seeded optimization.
-* **Compound Annual Loss Simulation:** Simulates arrival counts and severity draws across Monte Carlo paths (`n_paths`) with fixed random seeds for reproducibility.
-* **Risk Measures:** Computes empirical **Value at Risk ($\text{VaR}_q$)** and **Expected Shortfall ($\text{ES}_q$)** (conditional tail expectation above $\text{VaR}_q$), ensuring $\text{ES}_q \ge \text{VaR}_q$.
-
-### 3. Asset Contagion & Stress Scenarios (`contagion.py`)
-* **Network Propagation:** Combines intrinsic asset exposure with cycle-free 3-hop downstream blast radius from `sql/feature_extraction.sql` to compute coupled asset risk scores.
-* **Stress Scenarios:** Evaluates `baseline`, `elevated_arrivals`, `severe_tail`, and `compound_storm` across simulated loss paths.
-
-## Environment & Windows Compatibility Notes
-
-* **Python & Virtual Environment:** Built on signed official **Python 3.12** with a local `.venv` virtual environment.
-* **SQLite Choice:** Uses built-in `sqlite3` (`data/cyber_risk.sqlite`) with foreign keys explicitly enabled (`PRAGMA foreign_keys = ON;`), avoiding native binary/trampoline blocks under strict Windows Application Control / Smart App Control policies.
-
-## Running Tests & Pipeline
-
-Run the test suite from the repository root:
-
-```powershell
-.venv\Scripts\python.exe -m pytest -v
-```
-
-Run the end-to-end pipeline and export a summary JSON report (`reports/` is git-ignored):
-
-```powershell
-.venv\Scripts\python.exe -m cyber_tail_risk_engine.pipeline --out-json reports\risk_summary.json
-```
-
-## Performance Highlights
-
-Evaluating the exponential Hawkes log-likelihood via the recursive $R_i$ state reduces per-evaluation cost from $O(N^2)$ pairwise loops to $O(N)$ linear passes while matching naive evaluation to floating-point machine precision (~$10^{-16}$ relative difference).
+│   ├── db.py                     # SQLite connection and foreign-key enforcement
+│   ├── hawkes.py                 # O(N) Hawkes MLE, time-rescaling residuals, Kolmogorov-Smirnov and Akaike Information Criterion diagnostics
+│   ├── severity.py               # Pareto/GPD tail fitting, threshold stability, VaR and ES
+│   ├── contagion.py              # Graph blast-radius scoring and stress scenario runner
+│   ├── copula_sim.py             # Vectorized Student-t vs. Gaussian copula Monte Carlo
+│   ├── optimizer.py              # cvxpy budget allocation and efficient frontier solver
+│   └── pipeline.py               # End-to-end orchestration and JSON report export
+├── scripts/
+│   ├── seed_data.py              # Synthetic enterprise topology and incident generator
+│   └── plot_risk_report.py       # Generates PNG charts from pipeline output
+└── tests/                        # Unit and integration test suite (pytest)
