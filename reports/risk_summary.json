@@ -1,0 +1,290 @@
+{
+  "n_incidents": 2000,
+  "horizon_years": 4.993419936876604,
+  "hawkes_mu": 247.1718505944591,
+  "hawkes_alpha": 10.952756348012956,
+  "hawkes_beta": 29.670717884503883,
+  "hawkes_branching_ratio": 0.369143624722786,
+  "pareto_alpha": 2.4814435661245158,
+  "pareto_xi": 0.4029912320600489,
+  "pareto_scale": 25002.63,
+  "gpd_threshold": 63520.922,
+  "gpd_sigma": 26097.598543953867,
+  "gpd_xi": 0.49246548942960644,
+  "baseline_mean_loss": 16758054.247119134,
+  "baseline_var_95": 18643742.207108572,
+  "baseline_es_95": 19347484.32972391,
+  "baseline_var_99": 19618069.224612433,
+  "baseline_es_99": 20685890.72205706,
+  "top_risk_assets": [
+    {
+      "asset_id": 1,
+      "hostname": "t1-core-001.corp.local",
+      "asset_tier": 1,
+      "unpatched_vulns": 1,
+      "kev_exposures": 1,
+      "mean_epss": 0.2852125,
+      "intrinsic_exposure": 3.447471827228535,
+      "blast_radius_3hop": 66.84970448785272,
+      "coupled_risk_score": 40.26730259696548
+    },
+    {
+      "asset_id": 2,
+      "hostname": "t1-core-002.corp.local",
+      "asset_tier": 1,
+      "unpatched_vulns": 1,
+      "kev_exposures": 1,
+      "mean_epss": 0.142125,
+      "intrinsic_exposure": 2.425059656864765,
+      "blast_radius_3hop": 55.41311752753993,
+      "coupled_risk_score": 32.729476187255614
+    },
+    {
+      "asset_id": 5,
+      "hostname": "t1-core-005.corp.local",
+      "asset_tier": 1,
+      "unpatched_vulns": 3,
+      "kev_exposures": 3,
+      "mean_epss": 0.3625,
+      "intrinsic_exposure": 4.879975797647262,
+      "blast_radius_3hop": 41.409251223650124,
+      "coupled_risk_score": 29.05982058888721
+    },
+    {
+      "asset_id": 3,
+      "hostname": "t1-core-003.corp.local",
+      "asset_tier": 1,
+      "unpatched_vulns": 0,
+      "kev_exposures": 0,
+      "mean_epss": 0.27795000000000003,
+      "intrinsic_exposure": 2.049800245341453,
+      "blast_radius_3hop": 38.14682932367202,
+      "coupled_risk_score": 23.10178576293999
+    },
+    {
+      "asset_id": 6,
+      "hostname": "t1-core-006.corp.local",
+      "asset_tier": 1,
+      "unpatched_vulns": 1,
+      "kev_exposures": 1,
+      "mean_epss": 0.40991999999999995,
+      "intrinsic_exposure": 2.504735805388518,
+      "blast_radius_3hop": 30.24606411805113,
+      "coupled_risk_score": 19.63628737005962
+    },
+    {
+      "asset_id": 24,
+      "hostname": "t2-node-024.corp.local",
+      "asset_tier": 2,
+      "unpatched_vulns": 2,
+      "kev_exposures": 2,
+      "mean_epss": 0.305525,
+      "intrinsic_exposure": 1.5715136318768765,
+      "blast_radius_3hop": 43.13875025725404,
+      "coupled_risk_score": 19.170587655203157
+    },
+    {
+      "asset_id": 4,
+      "hostname": "t1-core-004.corp.local",
+      "asset_tier": 1,
+      "unpatched_vulns": 2,
+      "kev_exposures": 2,
+      "mean_epss": 0.13451666666666667,
+      "intrinsic_exposure": 2.8592280034129254,
+      "blast_radius_3hop": 23.925293841396623,
+      "coupled_risk_score": 16.849621271852612
+    },
+    {
+      "asset_id": 12,
+      "hostname": "t1-core-012.corp.local",
+      "asset_tier": 1,
+      "unpatched_vulns": 2,
+      "kev_exposures": 2,
+      "mean_epss": 0.38411111111111107,
+      "intrinsic_exposure": 4.210388741859921,
+      "blast_radius_3hop": 18.6387735845301,
+      "coupled_risk_score": 16.100939244668183
+    },
+    {
+      "asset_id": 7,
+      "hostname": "t1-core-007.corp.local",
+      "asset_tier": 1,
+      "unpatched_vulns": 2,
+      "kev_exposures": 2,
+      "mean_epss": 0.2848,
+      "intrinsic_exposure": 4.407034456543067,
+      "blast_radius_3hop": 17.526604854306274,
+      "coupled_risk_score": 15.812019233325392
+    },
+    {
+      "asset_id": 10,
+      "hostname": "t1-core-010.corp.local",
+      "asset_tier": 1,
+      "unpatched_vulns": 0,
+      "kev_exposures": 0,
+      "mean_epss": 0.33033999999999997,
+      "intrinsic_exposure": 2.281545452585903,
+      "blast_radius_3hop": 23.383807634754227,
+      "coupled_risk_score": 15.698817187124822
+    }
+  ],
+  "stress_scenarios": [
+    {
+      "scenario_name": "baseline",
+      "mean_annual_loss": 17269384.757466864,
+      "var_95": 19212609.814109616,
+      "es_95": 19937824.88420464,
+      "var_99": 20216666.006836284,
+      "es_99": 21317069.431943692
+    },
+    {
+      "scenario_name": "elevated_arrivals",
+      "mean_annual_loss": 25933610.59560411,
+      "var_95": 28289266.710651316,
+      "es_95": 29279119.860828314,
+      "var_99": 29788266.94050549,
+      "es_99": 31278794.72702822
+    },
+    {
+      "scenario_name": "severe_tail",
+      "mean_annual_loss": 24257552.525195703,
+      "var_95": 26935194.272616994,
+      "es_95": 27883855.902727872,
+      "var_99": 28347777.753730252,
+      "es_99": 29727274.369277406
+    },
+    {
+      "scenario_name": "compound_storm",
+      "mean_annual_loss": 36239895.17022328,
+      "var_95": 39540888.596234664,
+      "es_95": 40602749.7042812,
+      "var_99": 41044566.79959849,
+      "es_99": 42232688.77241241
+    }
+  ],
+  "hawkes_diagnostics": {
+    "mu": 247.1718505944591,
+    "alpha": 10.952756348012956,
+    "beta": 29.670717884503883,
+    "horizon": 4.993419936876604,
+    "n_events": 2000,
+    "branching_ratio": 0.369143624722786,
+    "log_likelihood": 10022.377854914343,
+    "poisson_log_likelihood": 9985.56285287551,
+    "hawkes_aic": -20038.755709828685,
+    "poisson_aic": -19969.12570575102,
+    "delta_aic": -69.63000407766594,
+    "rescaled_mean": 0.9828073507108367,
+    "rescaled_std": 0.9759467428901077,
+    "rescaled_median": 0.682626496731416,
+    "ks_statistic": 0.028647339898342367,
+    "ks_pvalue": 0.07361409627059723,
+    "mean_event_intensity": 403.64616988818955,
+    "max_event_intensity": 535.4991662204225
+  },
+  "gpd_threshold_sweep": [
+    {
+      "quantile": 0.75,
+      "threshold": 43289.09,
+      "n_exceedances": 500,
+      "empirical_mean_excess": 33144.745760000005,
+      "sigma": 18053.752471860764,
+      "xi": 0.4495272173556244,
+      "model_mean_excess": 32796.81219684227,
+      "log_likelihood": -5625.31812437835,
+      "success": true
+    },
+    {
+      "quantile": 0.85,
+      "threshold": 54053.24299999999,
+      "n_exceedances": 300,
+      "empirical_mean_excess": 41211.93106666667,
+      "sigma": 20135.00087968778,
+      "xi": 0.5341689431413357,
+      "model_mean_excess": 43223.8267140631,
+      "log_likelihood": -3433.3153197380484,
+      "success": true
+    },
+    {
+      "quantile": 0.9,
+      "threshold": 63520.922,
+      "n_exceedances": 200,
+      "empirical_mean_excess": 50526.724299999994,
+      "sigma": 26097.598543953867,
+      "xi": 0.49246548942960644,
+      "model_mean_excess": 51420.34285436873,
+      "log_likelihood": -2332.4128569884715,
+      "success": true
+    },
+    {
+      "quantile": 0.95,
+      "threshold": 83025.57849999995,
+      "n_exceedances": 100,
+      "empirical_mean_excess": 72974.75140000007,
+      "sigma": 43450.22586563529,
+      "xi": 0.38909834171374347,
+      "model_mean_excess": 71124.74696422476,
+      "log_likelihood": -1206.8470011602644,
+      "success": true
+    }
+  ],
+  "copula_summary": {
+    "n_paths": 2000,
+    "df": 3.5,
+    "upper_tail_dependence_12": 0.4179520412065722,
+    "mean_total_loss": 17273859.487954088,
+    "std_total_loss": 1628828.791210027,
+    "var_95": 20041845.795312434,
+    "es_95": 21060350.494090363,
+    "var_99": 21576035.134580404,
+    "es_99": 22720023.424169794,
+    "var_999": 23734674.43443794,
+    "tier_mean_losses": [
+      4213274.591308838,
+      6024097.72744673,
+      7036487.169198521
+    ]
+  },
+  "efficient_frontier": [
+    {
+      "budget": 0.0,
+      "effort_perimeter": 2.5786379575481523e-14,
+      "effort_patching": 2.7018456348490443e-15,
+      "effort_segmentation": 3.588210795837948e-14,
+      "es_99": 22720023.424169794,
+      "var_999": 23734674.43443794
+    },
+    {
+      "budget": 300000.0,
+      "effort_perimeter": 0.2565789618908682,
+      "effort_patching": 0.206963984522414,
+      "effort_segmentation": 0.24986203828447792,
+      "es_99": 16630783.733068492,
+      "var_999": 18050193.867774896
+    },
+    {
+      "budget": 600000.0,
+      "effort_perimeter": 0.5029355678974108,
+      "effort_patching": 0.4697330433779709,
+      "effort_segmentation": 0.468838403405013,
+      "es_99": 12328215.786436744,
+      "var_999": 13043089.10024198
+    },
+    {
+      "budget": 900000.0,
+      "effort_perimeter": 0.7492822422211189,
+      "effort_patching": 0.732512840738366,
+      "effort_segmentation": 0.6878152118399877,
+      "es_99": 9992769.340778869,
+      "var_999": 10927129.38808412
+    },
+    {
+      "budget": 1250000.0,
+      "effort_perimeter": 0.9999999990965956,
+      "effort_patching": 0.9999999990959246,
+      "effort_segmentation": 0.9999999990961532,
+      "es_99": 8073320.951603256,
+      "var_999": 9538933.776095906
+    }
+  ]
+}
