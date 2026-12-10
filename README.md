@@ -15,6 +15,31 @@ This project answers three practical questions:
 
 ---
 
+## Interactive Dashboard (`app.py`)
+
+Explore how security spend, arrival clustering, and tail dependence reshape annual cyber loss distributions using the interactive Streamlit app:
+
+- **Live Demo:** [https://cyber-tail-risk-engine-gamboa.streamlit.app/](https://cyber-tail-risk-engine-gamboa.streamlit.app/)
+
+### What You Can Explore
+- **Overview & Live Risk Views:** Dynamic loss exceedance curve with 99% VaR / Expected Shortfall markers, live security budget efficient frontier with a marker for your selected budget, and post-spend arrival rate impact. Also includes saved baseline summary metrics and optional access to static reports/figures/*.png artifacts.
+- **Budget Allocation & Tail Risk:** Convex security budget optimization across **Perimeter**, **Patching**, and **Segmentation**, with live charts for budget allocation, control effort, and baseline vs. post-spend risk comparison, plus control definitions and tail-risk mechanics.
+- **Pipeline Diagnostics:** Stress scenarios, GPD threshold sweep data, and the saved `reports/risk_summary.json` payload.
+
+### Interactive Controls
+- **Security Budget ($):** Adjusts total spend across perimeter, patching, and segmentation controls.
+- **Student-$t$ Copula `df`:** Tunes tail heaviness and joint extreme dependence.
+- **Interactive Monte Carlo Paths & Random Seed:** Balances simulation speed vs. precision and controls reproducibility.
+- **Gaussian Copula Benchmark:** Compares heavy-tailed Student-$t$ simulation against a zero-tail-dependence Gaussian benchmark.
+
+### Run Locally
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+---
+
 ## 2. How the Model Works
 
 Instead of assuming attacks happen independently at a steady pace with bell-curve costs, the engine combines five building blocks:
@@ -44,9 +69,9 @@ Instead of assuming attacks happen independently at a steady pace with bell-curv
 
 ### E. Security Budget Optimization (`optimizer.py`)
 - Uses convex optimization (`cvxpy`) to split a fixed security budget across three normalized control levers (each scaled from `0.0` = no effort to `1.0` = maximum modeled effort):
-  1. **Perimeter Defense ($x_\mu$):** Hardens external entry points (e.g., MFA, WAF, email filtering) to lower the baseline attack rate $\mu$.
-  2. **Patching Speed ($x_\beta$):** Accelerates vulnerability remediation and containment so attack clusters decay faster (higher $\beta$).
-  3. **Network Segmentation ($s$):** Restricts lateral movement between tiers (e.g., VLAN/firewall isolation), lowering cross-tier correlation so a breach in one zone does not cascade into others.
+  1. **Perimeter ($x_\mu$):** Hardens external entry points (e.g., MFA, WAF, email filtering) to lower the baseline attack rate $\mu$.
+  2. **Patching ($x_\beta$):** Accelerates vulnerability remediation and containment so attack clusters decay faster (higher $\beta$).
+  3. **Segmentation ($s$):** Restricts lateral movement between tiers (e.g., VLAN/firewall isolation), lowering cross-tier correlation so a breach in one zone does not cascade into others.
 
 ---
 
@@ -81,6 +106,7 @@ Running the end-to-end pipeline (`pipeline.py`) and report generator (`scripts/p
 ## 5. Repository Structure
 
 ```text
+├── app.py                        # Interactive Streamlit dashboard
 ├── sql/
 │   ├── schema.sql                # Relational schema (assets, vulnerabilities, edges, incidents)
 │   └── feature_extraction.sql    # Inter-arrival times, MTTR by tier, 3-hop blast radius CTE
