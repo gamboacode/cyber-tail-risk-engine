@@ -19,6 +19,8 @@ from cyber_tail_risk_engine.hawkes import (
     HawkesFitResult,
     diagnose_hawkes_fit,
     fit_hawkes_mle,
+    simulate_hawkes_counts,
+    current_excitation,
 )
 from cyber_tail_risk_engine.optimizer import trace_efficient_frontier
 from cyber_tail_risk_engine.severity import (
@@ -62,6 +64,12 @@ class PipelineSummary:
     gpd_threshold_sweep: list[dict[str, Any]] = field(default_factory=list)
     copula_summary: dict[str, Any] | None = None
     efficient_frontier: list[dict[str, Any]] = field(default_factory=list)
+    poisson_baseline_mean_loss: float | None = None
+    poisson_baseline_var_99: float | None = None
+    poisson_baseline_es_99: float | None = None
+    baseline_arrival_model: str = "hawkes"
+    arrival_window_years: float | None = None
+    annual_arrival_rate: float | None = None
 
 
 def _json_safe(value: Any) -> Any:
@@ -116,6 +124,7 @@ def run_risk_pipeline(
     seed: int = 42,
     budgets: list[float] | tuple[float, ...] | None = None,
     copula_df: float = 3.5,
+    arrival_window_years: float | None = 1.0,
 ) -> PipelineSummary:
     """Execute Hawkes/EVT fits & diagnostics, topology scoring, copula sim, stress, and frontier."""
     if n_paths < 1:
@@ -125,6 +134,20 @@ def run_risk_pipeline(
 
     resolved_db = DEFAULT_DB_PATH if db_path is None else db_path
     t_years, horizon_years, losses = _load_incident_series(resolved_db)
+
+    # Hawkes is fitted on the full history: clustering is only identifiable over a long span.
+    # Constant-rate quantities (Poisson benchmark, stress scenarios, copula tiers) use the recent
+    # observed rate, because the incident rate trends over time and the full-history average
+    # understates current volume.
+    if arrival_window_years is None:
+        recent_n, recent_span = int(t_years.size), horizon_years
+    else:
+        if arrival_window_years <= 0.0:
+            raise ValueError("arrival_window_years must be positive or None")
+        recent_span = min(float(arrival_window_years), horizon_years)
+        recent_n = int(np.sum(t_years >= horizon_years - recent_span))
+        if recent_n < 50:
+            raise ValueError("arrival_window_years leaves fewer than 50 incidents")
 
     hawkes_res: HawkesFitResult = fit_hawkes_mle(t_years, horizon=horizon_years)
     hawkes_diag = diagnose_hawkes_fit(t_years, hawkes_res)
@@ -137,16 +160,27 @@ def run_risk_pipeline(
     scores = compute_asset_risk_scores(db_path=resolved_db)
     top_scores = sorted(scores, key=lambda s: s.coupled_risk_score, reverse=True)[:10]
 
-    annual_rate = float(t_years.size / horizon_years)
+    annual_rate = float(recent_n / recent_span)
     rng = np.random.default_rng(seed)
-    counts = rng.poisson(lam=annual_rate, size=n_paths)
-    sim_losses = simulate_compound_losses(
-        counts,
-        severity_sampler=lambda g, n: sample_pareto(
-            g, n, alpha=pareto_res.alpha, scale=pareto_res.scale
-        ),
+
+    def pareto_sampler(g, n):
+        return sample_pareto(g, n, alpha=pareto_res.alpha, scale=pareto_res.scale)
+
+    # Headline losses use the fitted Hawkes process for next-year incident counts, starting from
+    # the excitation state at the end of the data, so clusters of incidents are reflected. The Poisson version is kept as a benchmark.
+    hawkes_counts = simulate_hawkes_counts(
+        hawkes_res.mu,
+        hawkes_res.alpha,
+        hawkes_res.beta,
+        excess0=current_excitation(t_years, horizon_years, hawkes_res),
+        window=1.0,
+        n_paths=n_paths,
         rng=rng,
     )
+    sim_losses = simulate_compound_losses(hawkes_counts, pareto_sampler, rng)
+    poisson_counts = rng.poisson(lam=annual_rate, size=n_paths)
+    poisson_losses = simulate_compound_losses(poisson_counts, pareto_sampler, rng)
+    p99 = compute_var_es(poisson_losses, confidence=0.99)
     m95 = compute_var_es(sim_losses, confidence=0.95)
     m99 = compute_var_es(sim_losses, confidence=0.99)
 
@@ -228,6 +262,11 @@ def run_risk_pipeline(
         gpd_threshold_sweep=[_json_safe(asdict(p)) for p in gpd_sweep],
         copula_summary=copula_dict,
         efficient_frontier=frontier_rows,
+        poisson_baseline_mean_loss=float(np.mean(poisson_losses)),
+        poisson_baseline_var_99=float(p99.var),
+        poisson_baseline_es_99=float(p99.es),
+        arrival_window_years=arrival_window_years,
+        annual_arrival_rate=annual_rate,
     )
 
 
@@ -258,6 +297,12 @@ def main() -> None:
         help="Candidate security budget levels for efficient frontier",
     )
     parser.add_argument(
+        "--arrival-window-years",
+        type=float,
+        default=1.0,
+        help="Recent years of incidents used to fit arrivals (0 = full history)",
+    )
+    parser.add_argument(
         "--out-json",
         default="reports/risk_summary.json",
         help="Destination path for JSON summary export",
@@ -270,6 +315,7 @@ def main() -> None:
         seed=args.seed,
         budgets=args.budgets,
         copula_df=args.copula_df,
+        arrival_window_years=args.arrival_window_years or None,
     )
     out_file = export_summary_json(summary, args.out_json)
     print(f"Exported risk summary to {out_file}")

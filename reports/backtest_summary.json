@@ -1,0 +1,264 @@
+{
+  "weekly": {
+    "config": {
+      "window_years": 0.019230769230769232,
+      "min_train_years": 2.0,
+      "refit_every": 4,
+      "n_paths": 2000,
+      "confidences": [
+        0.95,
+        0.99
+      ],
+      "seed": 42,
+      "poisson_window_years": 1.0
+    },
+    "n_windows": 155,
+    "first_forecast_year": 2.0,
+    "horizon_years": 4.993419936876604,
+    "mean_events_per_window": 8.916129032258064,
+    "models": [
+      {
+        "name": "hawkes",
+        "pit_ks_statistic": 0.0624354838709677,
+        "pit_ks_pvalue": 0.5600207353357809,
+        "coverage": [
+          {
+            "confidence": 0.95,
+            "n_windows": 155,
+            "n_exceedances": 6,
+            "expected_exceedances": 7.750000000000007,
+            "exceedance_rate": 0.03870967741935484,
+            "kupiec_lr": 0.44951556765499134,
+            "kupiec_pvalue": 0.5025650933565178,
+            "independence_lr": 0.48661983379970764,
+            "independence_pvalue": 0.4854390061791036,
+            "conditional_coverage_lr": 0.936135401454699,
+            "conditional_coverage_pvalue": 0.6262111272736484,
+            "es_ratio": 1.0630702981186027,
+            "mean_pinball_loss": 22402.515993497644
+          },
+          {
+            "confidence": 0.99,
+            "n_windows": 155,
+            "n_exceedances": 3,
+            "expected_exceedances": 1.5500000000000014,
+            "exceedance_rate": 0.01935483870967742,
+            "kupiec_lr": 1.0758890397032026,
+            "kupiec_pvalue": 0.29961902956056874,
+            "independence_lr": 0.11921314136153072,
+            "independence_pvalue": 0.7298894729014567,
+            "conditional_coverage_lr": 1.1951021810647333,
+            "conditional_coverage_pvalue": 0.5501572731047124,
+            "es_ratio": 0.8824882151975232,
+            "mean_pinball_loss": 7644.754109748628
+          }
+        ]
+      },
+      {
+        "name": "poisson",
+        "pit_ks_statistic": 0.25153225806451607,
+        "pit_ks_pvalue": 3.958879123821073e-09,
+        "coverage": [
+          {
+            "confidence": 0.95,
+            "n_windows": 155,
+            "n_exceedances": 28,
+            "expected_exceedances": 7.750000000000007,
+            "exceedance_rate": 0.18064516129032257,
+            "kupiec_lr": 34.35469037878843,
+            "kupiec_pvalue": 4.592921530779464e-09,
+            "independence_lr": 2.2671498031849353,
+            "independence_pvalue": 0.13214272744342373,
+            "conditional_coverage_lr": 36.62184018197337,
+            "conditional_coverage_pvalue": 1.1160109245847943e-08,
+            "es_ratio": 0.9566148258849104,
+            "mean_pinball_loss": 27803.585691095108
+          },
+          {
+            "confidence": 0.99,
+            "n_windows": 155,
+            "n_exceedances": 4,
+            "expected_exceedances": 1.5500000000000014,
+            "exceedance_rate": 0.025806451612903226,
+            "kupiec_lr": 2.7236422777619964,
+            "kupiec_pvalue": 0.09887216676367797,
+            "independence_lr": 0.21335862447858744,
+            "independence_pvalue": 0.6441475886812842,
+            "conditional_coverage_lr": 2.937000902240584,
+            "conditional_coverage_pvalue": 0.23027052833032502,
+            "es_ratio": 0.9766308651779279,
+            "mean_pinball_loss": 8874.584936575005
+          }
+        ]
+      },
+      {
+        "name": "poisson_rolling",
+        "pit_ks_statistic": 0.07224193548387092,
+        "pit_ks_pvalue": 0.3756427172894542,
+        "coverage": [
+          {
+            "confidence": 0.95,
+            "n_windows": 155,
+            "n_exceedances": 11,
+            "expected_exceedances": 7.750000000000007,
+            "exceedance_rate": 0.07096774193548387,
+            "kupiec_lr": 1.2767188362882393,
+            "kupiec_pvalue": 0.2585100047095059,
+            "independence_lr": 1.693980597532743,
+            "independence_pvalue": 0.19307706891912169,
+            "conditional_coverage_lr": 2.9706994338209824,
+            "conditional_coverage_pvalue": 0.2264231428268892,
+            "es_ratio": 0.976291402080757,
+            "mean_pinball_loss": 22257.88183017088
+          },
+          {
+            "confidence": 0.99,
+            "n_windows": 155,
+            "n_exceedances": 2,
+            "expected_exceedances": 1.5500000000000014,
+            "exceedance_rate": 0.012903225806451613,
+            "kupiec_lr": 0.12088993848237806,
+            "kupiec_pvalue": 0.7280712767696572,
+            "independence_lr": 0.052633097738450374,
+            "independence_pvalue": 0.818543235897319,
+            "conditional_coverage_lr": 0.17352303622082843,
+            "conditional_coverage_pvalue": 0.9168957325884998,
+            "es_ratio": 1.0182770306665117,
+            "mean_pinball_loss": 7414.367034482142
+          }
+        ]
+      }
+    ]
+  },
+  "four_weekly": {
+    "config": {
+      "window_years": 0.07692307692307693,
+      "min_train_years": 2.0,
+      "refit_every": 1,
+      "n_paths": 2000,
+      "confidences": [
+        0.95,
+        0.99
+      ],
+      "seed": 42,
+      "poisson_window_years": 1.0
+    },
+    "n_windows": 38,
+    "first_forecast_year": 2.0,
+    "horizon_years": 4.993419936876604,
+    "mean_events_per_window": 35.73684210526316,
+    "models": [
+      {
+        "name": "hawkes",
+        "pit_ks_statistic": 0.1413684210526316,
+        "pit_ks_pvalue": 0.3963386707896345,
+        "coverage": [
+          {
+            "confidence": 0.95,
+            "n_windows": 38,
+            "n_exceedances": 4,
+            "expected_exceedances": 1.9000000000000017,
+            "exceedance_rate": 0.10526315789473684,
+            "kupiec_lr": 1.8801246304381394,
+            "kupiec_pvalue": 0.17031998335261503,
+            "independence_lr": 0.743408007925602,
+            "independence_pvalue": 0.3885713539853032,
+            "conditional_coverage_lr": 2.6235326383637414,
+            "conditional_coverage_pvalue": 0.2693438886992983,
+            "es_ratio": 1.0106247776288944,
+            "mean_pinball_loss": 60380.73775146636
+          },
+          {
+            "confidence": 0.99,
+            "n_windows": 38,
+            "n_exceedances": 2,
+            "expected_exceedances": 0.38000000000000034,
+            "exceedance_rate": 0.05263157894736842,
+            "kupiec_lr": 3.4737090772788566,
+            "kupiec_pvalue": 0.06235135463513479,
+            "independence_lr": 0.22869598394238544,
+            "independence_pvalue": 0.6324924269277292,
+            "conditional_coverage_lr": 3.702405061221242,
+            "conditional_coverage_pvalue": 0.15704819745120097,
+            "es_ratio": 0.8437138919295718,
+            "mean_pinball_loss": 11421.303236847063
+          }
+        ]
+      },
+      {
+        "name": "poisson",
+        "pit_ks_statistic": 0.4421578947368422,
+        "pit_ks_pvalue": 2.758873969540816e-07,
+        "coverage": [
+          {
+            "confidence": 0.95,
+            "n_windows": 38,
+            "n_exceedances": 10,
+            "expected_exceedances": 1.9000000000000017,
+            "exceedance_rate": 0.2631578947368421,
+            "kupiec_lr": 18.98567624726965,
+            "kupiec_pvalue": 1.3170344086323329e-05,
+            "independence_lr": 3.4431456082321503,
+            "independence_pvalue": 0.0635146584662331,
+            "conditional_coverage_lr": 22.428821855501802,
+            "conditional_coverage_pvalue": 1.3478551311200289e-05,
+            "es_ratio": 1.0855783214667332,
+            "mean_pinball_loss": 111708.91489365026
+          },
+          {
+            "confidence": 0.99,
+            "n_windows": 38,
+            "n_exceedances": 5,
+            "expected_exceedances": 0.38000000000000034,
+            "exceedance_rate": 0.13157894736842105,
+            "kupiec_lr": 17.122354068135387,
+            "kupiec_pvalue": 3.5047365815784753e-05,
+            "independence_lr": 0.1891340763552698,
+            "independence_pvalue": 0.6636382974251905,
+            "conditional_coverage_lr": 17.311488144490657,
+            "conditional_coverage_pvalue": 0.00017412379046560518,
+            "es_ratio": 0.9410786562038648,
+            "mean_pinball_loss": 42318.943472414045
+          }
+        ]
+      },
+      {
+        "name": "poisson_rolling",
+        "pit_ks_statistic": 0.1488421052631579,
+        "pit_ks_pvalue": 0.3352335232425586,
+        "coverage": [
+          {
+            "confidence": 0.95,
+            "n_windows": 38,
+            "n_exceedances": 5,
+            "expected_exceedances": 1.9000000000000017,
+            "exceedance_rate": 0.13157894736842105,
+            "kupiec_lr": 3.750010207041619,
+            "kupiec_pvalue": 0.05280718894504255,
+            "independence_lr": 0.1891340763552698,
+            "independence_pvalue": 0.6636382974251905,
+            "conditional_coverage_lr": 3.939144283396889,
+            "conditional_coverage_pvalue": 0.13951653675518816,
+            "es_ratio": 1.0091316965370536,
+            "mean_pinball_loss": 64088.312503399145
+          },
+          {
+            "confidence": 0.99,
+            "n_windows": 38,
+            "n_exceedances": 2,
+            "expected_exceedances": 0.38000000000000034,
+            "exceedance_rate": 0.05263157894736842,
+            "kupiec_lr": 3.4737090772788566,
+            "kupiec_pvalue": 0.06235135463513479,
+            "independence_lr": 0.22869598394238544,
+            "independence_pvalue": 0.6324924269277292,
+            "conditional_coverage_lr": 3.702405061221242,
+            "conditional_coverage_pvalue": 0.15704819745120097,
+            "es_ratio": 0.8328724178029566,
+            "mean_pinball_loss": 14196.852603811229
+          }
+        ]
+      }
+    ]
+  }
+}

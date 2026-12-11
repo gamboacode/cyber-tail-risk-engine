@@ -123,25 +123,32 @@ def fit_hawkes_mle(
         (0.0, upper_rate),   # alpha >= 0
         (1e-4, 500.0),       # beta > 0
     ]
+    # Optimise over (log mu, branching ratio n = alpha/beta, log beta). The stationarity
+    # constraint n <= max_branching_ratio becomes a plain bound (no penalty cliff, which made
+    # L-BFGS-B terminate abnormally), and the parameters are on comparable scales.
     x0 = np.clip(x0, [b[0] for b in bounds], [b[1] for b in bounds])
+    z0 = np.array(
+        [np.log(x0[0]), min(x0[1] / x0[2], max_branching_ratio), np.log(x0[2])], dtype=np.float64
+    )
+    z_bounds = [
+        (np.log(bounds[0][0]), np.log(bounds[0][1])),
+        (0.0, max_branching_ratio),
+        (np.log(bounds[2][0]), np.log(bounds[2][1])),
+    ]
 
-    def neg_log_likelihood(theta: np.ndarray) -> float:
-        mu_val, alpha_val, beta_val = float(theta[0]), float(theta[1]), float(theta[2])
-        if alpha_val >= max_branching_ratio * beta_val:
-            excess = alpha_val - max_branching_ratio * beta_val
-            return 1e12 + 1e6 * (excess ** 2)
+    def to_params(z: np.ndarray) -> tuple[float, float, float]:
+        beta_val = float(np.exp(z[2]))
+        return float(np.exp(z[0])), float(z[1]) * beta_val, beta_val
 
+    def neg_log_likelihood(z: np.ndarray) -> float:
+        mu_val, alpha_val, beta_val = to_params(z)
         ll = hawkes_log_likelihood(times, mu_val, alpha_val, beta_val, horizon=end_time)
         if not np.isfinite(ll):
             return 1e12
         return -ll
 
-    opt = minimize(
-        neg_log_likelihood,
-        x0=x0,
-        method="L-BFGS-B",
-        bounds=bounds,
-    )
+    opt = minimize(neg_log_likelihood, x0=z0, method="L-BFGS-B", bounds=z_bounds)
+    opt.x = np.array(to_params(opt.x))
 
     mu_hat, alpha_hat, beta_hat = float(opt.x[0]), float(opt.x[1]), float(opt.x[2])
     ll_hat = hawkes_log_likelihood(times, mu_hat, alpha_hat, beta_hat, horizon=end_time)
@@ -289,3 +296,46 @@ def diagnose_hawkes_fit(
         mean_event_intensity=float(np.mean(lam_events)),
         max_event_intensity=float(np.max(lam_events)),
     )
+
+
+def simulate_hawkes_counts(
+    mu: float,
+    alpha: float,
+    beta: float,
+    excess0: float,
+    window: float,
+    n_paths: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Event counts in (0, window] for an exponential Hawkes process, by Ogata thinning.
+
+    ``excess0`` is the self-excitation carried in from the past at time 0:
+    sum_i alpha * exp(-beta * (t0 - t_i)) over earlier events.
+    """
+    counts = np.zeros(n_paths, dtype=np.int64)
+    for k in range(n_paths):
+        t = 0.0
+        excess = excess0
+        n = 0
+        while True:
+            lam_bar = mu + excess  # intensity only decays between events, so this bounds it
+            t_next = t - np.log(rng.random()) / lam_bar
+            if t_next >= window:
+                break
+            excess *= np.exp(-beta * (t_next - t))
+            t = t_next
+            if rng.random() * lam_bar <= mu + excess:
+                n += 1
+                excess += alpha
+        counts[k] = n
+    return counts
+
+
+def current_excitation(
+    event_times: Sequence[float] | np.ndarray, at_time: float, fit: HawkesFitResult
+) -> float:
+    """Self-excitation carried into ``at_time``: sum_i alpha * exp(-beta * (at_time - t_i))."""
+    t = np.asarray(event_times, dtype=np.float64)
+    t = t[t <= at_time]
+    t = t[t > at_time - 40.0 / fit.beta]  # older events contribute less than e^-40
+    return float(fit.alpha * np.sum(np.exp(-fit.beta * (at_time - t))))

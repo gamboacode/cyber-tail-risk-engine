@@ -48,3 +48,20 @@ def test_run_risk_pipeline_rejects_empty_incidents(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError):
         run_risk_pipeline(db_path=empty_db, n_paths=100, seed=42)
+
+def test_pipeline_uses_recent_arrival_rate_and_hawkes_counts() -> None:
+    recent = run_risk_pipeline(n_paths=300, seed=1, arrival_window_years=1.0)
+    full = run_risk_pipeline(n_paths=300, seed=1, arrival_window_years=None)
+
+    assert recent.baseline_arrival_model == "hawkes"
+    assert recent.arrival_window_years == 1.0
+    # Incident rate trends up in the seeded data, so the recent rate exceeds the full-history rate.
+    assert recent.annual_arrival_rate > full.annual_arrival_rate
+    # Hawkes is fitted on the full history either way.
+    assert recent.hawkes_branching_ratio == pytest.approx(full.hawkes_branching_ratio)
+    assert recent.poisson_baseline_var_99 is not None
+
+
+def test_pipeline_rejects_non_positive_arrival_window() -> None:
+    with pytest.raises(ValueError):
+        run_risk_pipeline(n_paths=100, seed=1, arrival_window_years=0.0)

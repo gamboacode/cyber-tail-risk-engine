@@ -94,12 +94,12 @@ Running the end-to-end pipeline (`pipeline.py`) and report generator (`scripts/p
 ### 2. Annual Loss Exceedance Curve
 ![Annual Cyber Loss Exceedance Curve](reports/figures/loss_exceedance_curve.png)
 - **What it shows:** On a log-log scale, the probability $P(L > x)$ that total annual loss $L$ exceeds any dollar threshold $x$.
-- **Headline baseline numbers:** Mean annual loss of **\$16.76M**, **$\text{VaR}_{99\%}$ of \$19.62M**, and **$\text{ES}_{99\%}$ of \$20.69M**. The jagged right tail reflects rare, extreme simulation years.
+- **Headline baseline numbers:** Mean next-year loss of **\$21.60M**, **$\text{VaR}_{99\%}$ of \$25.91M**, and **$\text{ES}_{99\%}$ of \$26.59M**. Annual incident counts are drawn from the fitted Hawkes process, starting from the excitation state at the end of the data. A constant-rate Poisson benchmark at the recent incident rate gives \$20.25M, \$23.39M and \$24.15M. The jagged right tail reflects rare, extreme simulation years.
 
 ### 3. Security Budget Efficient Frontier
 ![Security Budget Frontier](reports/figures/security_budget_frontier.png)
 - **What it shows:** How increasing the security budget reduces tail risk (left) and how the optimizer balances effort across perimeter defense, patching, and segmentation with diminishing marginal returns (right).
-- **Headline impact:** Allocating **\$1.25M** across the three controls cuts **$\text{ES}_{99\%}$ from \$20.69M down to \$8.07M** (and brings $\text{VaR}_{99.9\%}$ to **\$9.54M**).
+- **Headline impact:** Allocating **\$1.25M** across the three controls cuts **$\text{ES}_{99\%}$ from \$26.65M down to \$9.17M** (and brings $\text{VaR}_{99.9\%}$ to **\$9.65M**).
 
 ---
 
@@ -117,8 +117,37 @@ Running the end-to-end pipeline (`pipeline.py`) and report generator (`scripts/p
 │   ├── contagion.py              # Graph blast-radius scoring and stress scenario runner
 │   ├── copula_sim.py             # Vectorized Student-t vs. Gaussian copula Monte Carlo
 │   ├── optimizer.py              # cvxpy budget allocation and efficient frontier solver
+│   ├── backtest.py               # Walk-forward backtest: Kupiec, Christoffersen, PIT, ES ratio
 │   └── pipeline.py               # End-to-end orchestration and JSON report export
 ├── scripts/
 │   ├── seed_data.py              # Synthetic enterprise topology and incident generator
 │   └── plot_risk_report.py       # Generates PNG charts from pipeline output
 └── tests/                        # Unit and integration test suite (pytest)
+
+## 6. Backtest (`backtest.py`, `scripts/run_backtest.py`)
+
+A walk-forward backtest checks the forecasts out of sample. At each weekly origin the models are fitted on incidents before that date only, then used to simulate the next window's aggregate loss. All models share the same Pareto severity fit, so differences come from the arrival model alone:
+
+- **Hawkes:** self-exciting arrivals fitted on all earlier incidents, simulated forward from the excitation state at the origin.
+- **Poisson (all history):** constant rate estimated on all earlier incidents.
+- **Poisson (rolling 1y):** constant rate estimated on the most recent year.
+
+Tests: Kupiec coverage, Christoffersen independence and conditional coverage, PIT uniformity (KS), ES ratio and pinball loss. Run with `uv run python scripts/run_backtest.py`; output goes to `reports/backtest_summary.json` and `reports/figures/backtest.png`.
+
+**Result on the synthetic incident stream (155 weekly windows after 2 years of warm-up):**
+
+| Arrival model | 95% exceedances (expected 7.8) | Kupiec p | 99% exceedances (expected 1.6) | PIT KS p | Pinball loss, 95% |
+|---|---|---|---|---|---|
+| Hawkes | 6 | 0.50 | 3 | 0.56 | 22,403 |
+| Poisson, all history | 28 | <0.001 | 4 | <0.001 | 27,804 |
+| Poisson, rolling 1y | 11 | 0.26 | 2 | 0.38 | 22,258 |
+
+With 4-week windows (38 windows): Hawkes passes (4 vs 1.9 exceedances at 95%, p = 0.17), Poisson on all history fails (10, p < 0.001) and the rolling Poisson is borderline (5, p = 0.053).
+
+What this shows:
+- **Clustering and trend are real in this data.** The incident rate rises from about 4 to about 9.5 per week over the first three years. A Poisson rate from all history lags that and under-states risk. Hawkes captures it and is also better on AIC (by 120 points).
+- **Hawkes is the better-calibrated model, but a well-chosen rolling Poisson is competitive.** The rolling Poisson has similar pinball loss. The one-year window was chosen after looking at this data, so treat its pass as optimistic.
+- **Hawkes needs a long history.** On a one-year window the likelihood is flat and the fitted branching ratio runs to its bound, so the pipeline fits Hawkes on the full history and uses the recent window only for constant-rate quantities (Poisson benchmark, stress scenarios, copula tiers).
+- **Parameter recovery:** on the full history the fitted branching ratio is 0.69, against 0.67 used to generate the data.
+- **Power is low at 99%:** about 1.6 expected exceedances in 155 windows.
+- **The data are synthetic**, so this tests the engine, not a real portfolio.
